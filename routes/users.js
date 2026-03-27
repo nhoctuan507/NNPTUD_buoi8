@@ -4,6 +4,7 @@ let { checkLogin, CheckPermission } = require('../utils/authHandler')
 let { userCreateValidator
     , userUpdateValidator
     , handleResultValidator } = require('../utils/validatorHandler')
+let { uploadExcel } = require('../utils/upload')
 let userController = require("../controllers/users");
 
 
@@ -87,6 +88,18 @@ router.delete("/:id", async function (req, res, next) {
         res.send(updatedItem);
     } catch (err) {
         res.status(400).send({ message: err.message });
+    }
+});
+
+router.post("/import", uploadExcel.single("file"), async function (req, res, next) {
+    try {
+        if (!req.file) {
+            return res.status(400).send({ message: "No file uploaded" });
+        }
+        let result = await userController.ImportUsers(req.file.path);
+        res.send(result);
+    } catch (err) {
+        res.status(500).send({ message: err.message });
     }
 });
 

@@ -1,4 +1,8 @@
 let userModel = require('../schemas/users');
+let roleModel = require('../schemas/roles');
+const ExcelJS = require('exceljs');
+const crypto = require('crypto');
+const { sendMail } = require('../utils/senMailHandler');
 
 module.exports = {
     CreateAnUser: function (username, password,
@@ -64,5 +68,51 @@ module.exports = {
         } catch (error) {
             return false
         }
+    },
+    ImportUsers: async function (filePath) {
+        const workbook = new ExcelJS.Workbook();
+        await workbook.xlsx.readFile(filePath);
+        const worksheet = workbook.getWorksheet(1);
+        
+        let userRole = await roleModel.findOne({ name: /user/i });
+        if (!userRole) {
+            // fallback: create USER role if it doesn't exist
+            userRole = new roleModel({ name: "USER", description: "Default customer role" });
+            await userRole.save();
+        }
+
+        const results = [];
+        const rows = [];
+        worksheet.eachRow((row, rowNumber) => {
+            if (rowNumber > 1) { // Skip header
+                const username = row.getCell(1).text;
+                const email = row.getCell(2).text;
+                if (username && email) {
+                    rows.push({ username, email });
+                }
+            }
+        });
+
+        for (const data of rows) {
+            const password = crypto.randomBytes(8).toString('hex'); // 16 characters
+            try {
+                const newUser = new userModel({
+                    username: data.username,
+                    email: data.email,
+                    password: password,
+                    role: userRole ? userRole._id : null,
+                    status: true
+                });
+                await newUser.save();
+                
+                // Send email
+                await sendMail(data.email, `Chào ${data.username}, tài khoản của bạn đã được tạo. Mật khẩu là: <b>${password}</b>`, "Thông tin tài khoản mới");
+                
+                results.push({ username: data.username, status: "Success" });
+            } catch (error) {
+                results.push({ username: data.username, status: "Error", message: error.message });
+            }
+        }
+        return results;
     }
 }
